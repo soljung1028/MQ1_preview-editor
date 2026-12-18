@@ -31,6 +31,26 @@ function timelineOf(clips, order) {
   ]
 }
 
+// 타임라인 -> 가편 메모.txt 내용 (한 칸 한 줄: 번호. 클립 이름  시작~끝  ★ 장면 내용)
+function memoText(timeline) {
+  const lines = timeline.map((x, n) => {
+    const star = x.line.star ? '★ ' : ''
+    return `${n + 1}. ${x.clipName}  ${x.line.start}~${x.line.end}  ${star}${x.line.scene || ''}`.trimEnd()
+  })
+  return ['가편 메모', `(타임라인 ${timeline.length}칸)`, '', ...lines, ''].join('\r\n')
+}
+
+function downloadMemo(timeline) {
+  const url = URL.createObjectURL(new Blob([memoText(timeline)], { type: 'text/plain;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = '가편 메모.txt'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 function App() {
   const [status, setStatus] = useState('백엔드 확인 중...')
   const [usage, setUsage] = useState(null)
@@ -374,7 +394,12 @@ function App() {
 
       {clips.length > 0 && (
         <section style={{ border: '2px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>타임라인 ({timeline.length}칸)</h2>
+          <h2 style={{ margin: 0, fontSize: 20 }}>
+            타임라인 ({timeline.length}칸){' '}
+            <button type="button" data-testid="export-memo" disabled={timeline.length === 0} onClick={() => downloadMemo(timeline)} style={{ fontSize: 14, marginLeft: 8 }}>
+              가편 메모.txt 내려받기
+            </button>
+          </h2>
           {timeline.length === 0 ? (
             <p style={{ fontSize: 14 }}>아래 프리뷰에서 OK를 체크하면 여기에 순서대로 붙어. 칸을 끌어서 순서를 바꿀 수 있어.</p>
           ) : (
