@@ -7,3 +7,6 @@
 
 # 의존성
 node_modules
+
+# 호출 횟수 기록 (로컬)
+back/data/
