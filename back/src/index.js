@@ -2,6 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import { makePreview, AiError } from './ai/gemini.js'
 import { getUsage } from './ai/usage.js'
+import { saveBatch, loadLatest, DbError } from './db.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -50,6 +51,29 @@ app.post('/api/preview', express.json({ limit: '24mb' }), async (req, res) => {
     }
     console.error('preview 오류:', e.message)
     res.status(500).json({ error: '서버 오류가 났어.' })
+  }
+})
+
+// 저장·불러오기 (글자 기록과 작은 썸네일만. 영상 원본은 받지 않는다)
+const dbErr = (res, e) => {
+  if (e instanceof DbError) return res.status(e.status).json({ error: e.message })
+  console.error('저장소 오류:', e.message)
+  res.status(500).json({ error: '서버 오류가 났어.' })
+}
+app.get('/api/workspace', async (req, res) => {
+  try {
+    res.json({ workspace: await loadLatest() })
+  } catch (e) {
+    dbErr(res, e)
+  }
+})
+app.put('/api/workspace', express.json({ limit: '4mb' }), async (req, res) => {
+  const { batchId = null, ...snap } = req.body || {}
+  if (!Array.isArray(snap.clips) || snap.clips.length > 10) return res.status(400).json({ error: '저장할 클립이 이상해.' })
+  try {
+    res.json(await saveBatch(batchId, snap))
+  } catch (e) {
+    dbErr(res, e)
   }
 })
 

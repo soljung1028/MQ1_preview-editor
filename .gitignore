@@ -10,3 +10,6 @@ node_modules
 
 # 호출 횟수 기록 (로컬)
 back/data/
+
+# Supabase CLI 임시 폴더
+supabase/.temp/

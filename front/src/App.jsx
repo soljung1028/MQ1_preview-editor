@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { shrinkVideo } from './lib/shrink.js'
+import { makeThumb } from './lib/thumb.js'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
@@ -17,7 +18,18 @@ const blobToBase64 = (blob) =>
     r.readAsDataURL(blob)
   })
 
+const toSec = (t) => String(t || '0:0').split(':').reduce((a, x) => a * 60 + (Number(x) || 0), 0)
 const tc = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+function timelineOf(clips, order) {
+  const okItems = clips.flatMap((c, i) =>
+    c.lines.flatMap((l, k) => (l.ok ? [{ key: `${i}-${k}`, i, k, clipName: c.name, line: l }] : [])),
+  )
+  return [
+    ...order.map((key) => okItems.find((x) => x.key === key)).filter(Boolean),
+    ...okItems.filter((x) => !order.includes(x.key)),
+  ]
+}
 
 function App() {
   const [status, setStatus] = useState('백엔드 확인 중...')
@@ -30,7 +42,14 @@ function App() {
   const [clips, setClips] = useState([]) // {name, shotDate, durationSec, state, error, lines}
   const [order, setOrder] = useState([]) // 타임라인 순서: 줄 키("클립번호-줄번호") 목록. 화면 state만 (저장은 M4a)
   const [dragKey, setDragKey] = useState(null)
+  const [batchId, setBatchId] = useState(null) // 저장된 묶음 id (Supabase)
+  const [thumbs, setThumbs] = useState({}) // 줄 키 -> 작은 썸네일(data URL)
+  const [loaded, setLoaded] = useState(false) // 저장된 작업 불러오기를 끝냈는지
+  const [restored, setRestored] = useState(false) // 새로고침으로 불러온 작업인지
+  const [linked, setLinked] = useState({}) // 파일 이름 -> 다시 연결된 영상 파일(브라우저 메모리에만)
+  const [saveMsg, setSaveMsg] = useState('')
   const cancelRef = useRef(null)
+  const savingRef = useRef(false)
 
   const loadUsage = () =>
     fetch(`${API_URL}/api/usage`).then((r) => r.json()).then(setUsage).catch(() => {})
@@ -41,7 +60,50 @@ function App() {
       .then((data) => setStatus(data.ok ? '백엔드 연결 OK' : '백엔드 응답 이상'))
       .catch(() => setStatus('백엔드에 연결 못 함 (back 서버가 켜져 있나?)'))
     loadUsage()
+    // 새로고침해도 가장 최근에 저장한 작업을 다시 보여준다
+    fetch(`${API_URL}/api/workspace`)
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (!ok) throw new Error(d.error || '불러오기 실패')
+        const w = d.workspace
+        if (w) {
+          setBatchId(w.batchId)
+          setMemo(w.memo || '')
+          setClips(w.clips)
+          setOrder(w.order)
+          setThumbs(w.thumbs)
+          setRestored(true)
+        }
+      })
+      .catch((e) => setSaveMsg(`저장된 작업을 못 불러왔어: ${e.message}`))
+      .finally(() => setLoaded(true))
   }, [])
+
+  // 바뀌면 0.8초 뒤 자동 저장 (프리뷰 만드는 중에는 쉬고, 끝나면 저장)
+  useEffect(() => {
+    if (!loaded || running || clips.length === 0) return
+    const t = setTimeout(async () => {
+      savingRef.current = true
+      try {
+        const res = await fetch(`${API_URL}/api/workspace`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            batchId, memo, clips,
+            timeline: timelineOf(clips, order).map((x) => ({ key: x.key, thumb: thumbs[x.key] || null })),
+          }),
+        })
+        const d = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
+        if (d.batchId !== batchId) setBatchId(d.batchId)
+        setSaveMsg('저장됨')
+      } catch (e) {
+        setSaveMsg(`저장 실패: ${e.message}`)
+      }
+      savingRef.current = false
+    }, 800)
+    return () => clearTimeout(t)
+  }, [loaded, running, memo, clips, order, thumbs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(e) {
     const picked = [...e.target.files]
@@ -66,16 +128,36 @@ function App() {
     setClips((cs) =>
       cs.map((c, ci) => (ci === i ? { ...c, lines: c.lines.map((l, lk) => (lk === k ? { ...l, ...patch } : l)) } : c)),
     )
+    if (patch.ok) addThumb(i, k)
+  }
+
+  // OK한 줄의 썸네일: 영상이 연결돼 있고 아직 없을 때만 만든다
+  async function addThumb(i, k, fromClips = clips) {
+    const key = `${i}-${k}`
+    const c = fromClips[i]
+    const f = c && linked[c.name]
+    if (!f || thumbs[key]) return
+    const img = await makeThumb(f, toSec(c.lines[k].start))
+    if (img) setThumbs((t) => (t[key] ? t : { ...t, [key]: img }))
+  }
+
+  // 새로고침 뒤 같은 영상 파일을 다시 고르면 이름(과 크기)으로 클립에 다시 연결한다
+  function relink(e) {
+    const m = {}
+    let hit = 0
+    for (const f of e.target.files) {
+      const c = clips.find((c) => c.name === f.name)
+      if (c && (c.fileSize == null || c.fileSize === f.size)) {
+        m[f.name] = f
+        hit++
+      }
+    }
+    setLinked((l) => ({ ...l, ...m }))
+    setNotice(hit ? `${hit}개 영상을 다시 연결했어.` : '이름이 같은 영상을 못 찾았어. 저장된 클립 이름과 같은 파일이어야 해.')
   }
 
   // 타임라인: OK한 줄만. 순서를 직접 바꾼 적 없으면 클립 순서·줄 순서대로, 바꿨으면 그 순서대로(새로 OK한 줄은 맨 뒤)
-  const okItems = clips.flatMap((c, i) =>
-    c.lines.flatMap((l, k) => (l.ok ? [{ key: `${i}-${k}`, i, k, clipName: c.name, line: l }] : [])),
-  )
-  const timeline = [
-    ...order.map((key) => okItems.find((x) => x.key === key)).filter(Boolean),
-    ...okItems.filter((x) => !order.includes(x.key)),
-  ]
+  const timeline = timelineOf(clips, order)
 
   // from번째 칸을 to번째 자리로 옮긴다 (바뀐 전체 순서를 order에 저장)
   function moveItem(from, to) {
@@ -93,7 +175,11 @@ function App() {
     setRunning(true)
     setNotice('')
     setOrder([])
-    setClips(files.map((f) => ({ name: f.name, shotDate: new Date(f.lastModified).toLocaleDateString('ko-KR'), state: '대기', lines: [] })))
+    setThumbs({})
+    setBatchId(null)
+    setRestored(false)
+    setLinked(Object.fromEntries(files.map((f) => [f.name, f])))
+    setClips(files.map((f) => ({ name: f.name, fileSize: f.size, shotDate: new Date(f.lastModified).toLocaleDateString('ko-KR'), state: '대기', lines: [] })))
 
     // 1단계: 한 개씩 순서대로 줄인다. 실패한 클립만 표시하고 계속한다.
     const ready = [] // {i, blob, durationSec}
@@ -202,6 +288,13 @@ function App() {
         처리 중에는 이 탭을 닫지 마.
       </p>
       {notice && <p style={{ color: '#b00020' }}>{notice}</p>}
+      {saveMsg && <p style={{ fontSize: 13, opacity: 0.7 }}>{saveMsg}</p>}
+      {restored && (
+        <p data-testid="relink" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 10 }}>
+          저장된 작업을 불러왔어. 영상까지 다시 연결하려면 같은 파일을 다시 골라줘(영상은 서버에 없어서 이름으로 찾아 연결해).{' '}
+          <input type="file" accept="video/*" multiple onChange={relink} />
+        </p>
+      )}
       {progress && <p><b>{progress}</b></p>}
 
       {clips.length > 0 && (
@@ -230,6 +323,7 @@ function App() {
                   }}
                 >
                   <b style={{ width: 28 }}>{n + 1}</b>
+                  {thumbs[x.key] && <img src={thumbs[x.key]} alt="" style={{ width: 64, borderRadius: 4 }} />}
                   <span style={{ whiteSpace: 'nowrap' }}>{x.line.start}~{x.line.end}</span>
                   <span style={{ flex: 1 }}>
                     {x.line.star && <span style={{ color: '#f5a623' }}>★ </span>}
@@ -253,6 +347,7 @@ function App() {
           <p style={{ margin: '4px 0', fontSize: 14 }}>
             촬영일 {c.shotDate}
             {c.durationSec != null && ` · 분량 ${tc(c.durationSec)}`} · {c.state}
+            {restored && ` · 영상 ${linked[c.name] ? '연결됨' : '연결 안 됨'}`}
           </p>
           {c.error && <p style={{ color: '#b00020' }}>{c.error}</p>}
           {c.lines.length > 0 && (
