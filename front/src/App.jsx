@@ -28,6 +28,8 @@ function App() {
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState('')
   const [clips, setClips] = useState([]) // {name, shotDate, durationSec, state, error, lines}
+  const [order, setOrder] = useState([]) // 타임라인 순서: 줄 키("클립번호-줄번호") 목록. 화면 state만 (저장은 M4a)
+  const [dragKey, setDragKey] = useState(null)
   const cancelRef = useRef(null)
 
   const loadUsage = () =>
@@ -66,12 +68,31 @@ function App() {
     )
   }
 
+  // 타임라인: OK한 줄만. 순서를 직접 바꾼 적 없으면 클립 순서·줄 순서대로, 바꿨으면 그 순서대로(새로 OK한 줄은 맨 뒤)
+  const okItems = clips.flatMap((c, i) =>
+    c.lines.flatMap((l, k) => (l.ok ? [{ key: `${i}-${k}`, i, k, clipName: c.name, line: l }] : [])),
+  )
+  const timeline = [
+    ...order.map((key) => okItems.find((x) => x.key === key)).filter(Boolean),
+    ...okItems.filter((x) => !order.includes(x.key)),
+  ]
+
+  // from번째 칸을 to번째 자리로 옮긴다 (바뀐 전체 순서를 order에 저장)
+  function moveItem(from, to) {
+    if (from === to || to < 0 || to >= timeline.length) return
+    const keys = timeline.map((x) => x.key)
+    const [moved] = keys.splice(from, 1)
+    keys.splice(to, 0, moved)
+    setOrder(keys)
+  }
+
   async function start() {
     if (!files.length) return setNotice('먼저 영상 파일을 골라줘.')
     const ctrl = new AbortController()
     cancelRef.current = ctrl
     setRunning(true)
     setNotice('')
+    setOrder([])
     setClips(files.map((f) => ({ name: f.name, shotDate: new Date(f.lastModified).toLocaleDateString('ko-KR'), state: '대기', lines: [] })))
 
     // 1단계: 한 개씩 순서대로 줄인다. 실패한 클립만 표시하고 계속한다.
@@ -182,6 +203,47 @@ function App() {
       </p>
       {notice && <p style={{ color: '#b00020' }}>{notice}</p>}
       {progress && <p><b>{progress}</b></p>}
+
+      {clips.length > 0 && (
+        <section style={{ border: '2px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
+          <h2 style={{ margin: 0, fontSize: 20 }}>타임라인 ({timeline.length}칸)</h2>
+          {timeline.length === 0 ? (
+            <p style={{ fontSize: 14 }}>아래 프리뷰에서 OK를 체크하면 여기에 순서대로 붙어. 칸을 끌어서 순서를 바꿀 수 있어.</p>
+          ) : (
+            <ol data-testid="timeline" style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+              {timeline.map((x, n) => (
+                <li
+                  key={x.key}
+                  draggable
+                  onDragStart={() => setDragKey(x.key)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    const from = timeline.findIndex((t) => t.key === dragKey)
+                    if (from >= 0) moveItem(from, n)
+                    setDragKey(null)
+                  }}
+                  onDragEnd={() => setDragKey(null)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', margin: '4px 0',
+                    border: '1px solid var(--border)', borderRadius: 6, cursor: 'grab', color: 'var(--text-h)',
+                    opacity: dragKey === x.key ? 0.4 : 1,
+                  }}
+                >
+                  <b style={{ width: 28 }}>{n + 1}</b>
+                  <span style={{ whiteSpace: 'nowrap' }}>{x.line.start}~{x.line.end}</span>
+                  <span style={{ flex: 1 }}>
+                    {x.line.star && <span style={{ color: '#f5a623' }}>★ </span>}
+                    {x.line.scene}
+                    <span style={{ fontSize: 12, opacity: 0.7 }}> · {x.i + 1}번 {x.clipName}</span>
+                  </span>
+                  <button type="button" aria-label={`${n + 1}번 칸 위로`} disabled={n === 0} onClick={() => moveItem(n, n - 1)}>↑</button>
+                  <button type="button" aria-label={`${n + 1}번 칸 아래로`} disabled={n === timeline.length - 1} onClick={() => moveItem(n, n + 1)}>↓</button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
 
       {clips.map((c, i) => (
         <section key={i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
