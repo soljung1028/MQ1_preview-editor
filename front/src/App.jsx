@@ -138,7 +138,7 @@ function App() {
       {progress && <p><b>{progress}</b></p>}
 
       {clips.map((c, i) => (
-        <section key={i} style={{ border: '1px solid #ccc', borderRadius: 8, padding: 12, margin: '12px 0' }}>
+        <section key={i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
           <h3 style={{ margin: 0 }}>
             {i + 1}. {c.name}
           </h3>
@@ -148,7 +148,8 @@ function App() {
           </p>
           {c.error && <p style={{ color: '#b00020' }}>{c.error}</p>}
           {c.lines.length > 0 && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, tableLayout: 'fixed', color: 'var(--text-h)' }}>
+              <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 110 }} /><col style={{ width: '30%' }} /></colgroup>
               <thead>
                 <tr style={{ textAlign: 'left' }}>
                   <th>타임코드</th><th>장면 내용</th><th>등장인물</th><th>대사</th>
@@ -156,11 +157,11 @@ function App() {
               </thead>
               <tbody>
                 {c.lines.map((l, k) => (
-                  <tr key={k} style={{ borderTop: '1px solid #ddd', verticalAlign: 'top' }}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{l.start}~{l.end}</td>
-                    <td>{l.scene}</td>
-                    <td>{l.people}</td>
-                    <td>{l.dialogue}</td>
+                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top' }}>
+                    <td style={{ whiteSpace: 'nowrap', padding: '8px 8px 8px 0' }}>{l.start}~{l.end}</td>
+                    <td style={{ padding: 8 }}>{l.scene}</td>
+                    <td style={{ padding: 8 }}>{l.people}</td>
+                    <td style={{ padding: 8 }}>{l.dialogue}</td>
                   </tr>
                 ))}
               </tbody>
