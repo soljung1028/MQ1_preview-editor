@@ -11,32 +11,40 @@ export class AiError extends Error {
   }
 }
 
+const LINE = {
+  type: 'OBJECT',
+  properties: {
+    start: { type: 'STRING', description: '구간 시작 타임코드 MM:SS' },
+    end: { type: 'STRING', description: '구간 끝 타임코드 MM:SS' },
+    scene: { type: 'STRING', description: '장면 내용 한두 문장' },
+    people: { type: 'STRING', description: '등장인물(없으면 빈 문자열)' },
+    dialogue: { type: 'STRING', description: '들리는 대사(없으면 빈 문자열)' },
+  },
+  required: ['start', 'end', 'scene', 'people', 'dialogue'],
+}
+// 클립마다 하나씩, clip은 "클립 N"의 N(1부터)
 const SCHEMA = {
   type: 'ARRAY',
   items: {
     type: 'OBJECT',
-    properties: {
-      start: { type: 'STRING', description: '구간 시작 타임코드 MM:SS' },
-      end: { type: 'STRING', description: '구간 끝 타임코드 MM:SS' },
-      scene: { type: 'STRING', description: '장면 내용 한두 문장' },
-      people: { type: 'STRING', description: '등장인물(없으면 빈 문자열)' },
-      dialogue: { type: 'STRING', description: '들리는 대사(없으면 빈 문자열)' },
-    },
-    required: ['start', 'end', 'scene', 'people', 'dialogue'],
+    properties: { clip: { type: 'INTEGER' }, lines: { type: 'ARRAY', items: LINE } },
+    required: ['clip', 'lines'],
   },
 }
 
-function buildPrompt(memo, durationSec) {
+function buildPrompt(memo, clips) {
   return [
     '너는 영상 촬영 클립의 "프리뷰"를 쓰는 편집 보조야.',
-    '이 영상을 장면이 바뀌는 지점 기준으로 구간으로 나누고, 구간마다 타임코드(MM:SS), 장면 내용, 등장인물, 대사를 JSON 배열로 줘.',
+    `영상 ${clips.length}개가 "클립 1"부터 순서대로 온다. 클립마다 따로, 장면이 바뀌는 지점 기준으로 구간을 나누고 구간마다 타임코드(MM:SS, 그 클립 안의 시간), 장면 내용, 등장인물, 대사를 줘.`,
+    '결과는 JSON 배열: 클립마다 {clip: 클립 번호, lines: [구간들]} 하나씩.',
     '규칙: 구간은 시간 순서, 서로 겹치지 않게. 보이지 않거나 안 들리는 건 지어내지 말고 빈 문자열로. 장면 내용은 짧고 담백하게.',
-    durationSec ? `이 클립의 길이는 약 ${Math.round(durationSec)}초야. 타임코드가 이 길이를 넘지 않게 해.` : '',
+    clips.map((c, i) => `클립 ${i + 1} 길이: 약 ${Math.round(c.durationSec)}초 (타임코드가 이 길이를 넘지 않게)`).join('\n'),
     memo ? `촬영 맥락 메모(참고용):\n${memo}` : '맥락 메모는 없음.',
-  ].filter(Boolean).join('\n')
+  ].join('\n')
 }
 
-export async function makePreview({ videoBuffer, mimeType, memo, durationSec }) {
+// clips: [{ name, buffer, mimeType, durationSec }] — 한 번의 요청(=한도 1회)에 여러 클립을 담는다.
+export async function makePreview({ clips, memo }) {
   const key = process.env.GEMINI_API_KEY
   if (!key) throw new AiError(500, 'GEMINI_API_KEY가 없어. back/.env에 키를 넣어줘.')
 
@@ -52,8 +60,11 @@ export async function makePreview({ videoBuffer, mimeType, memo, durationSec }) 
     body: JSON.stringify({
       contents: [{
         parts: [
-          { inline_data: { mime_type: mimeType, data: videoBuffer.toString('base64') } },
-          { text: buildPrompt(memo, durationSec) },
+          ...clips.flatMap((c, i) => [
+            { text: `클립 ${i + 1}` },
+            { inline_data: { mime_type: c.mimeType, data: c.buffer.toString('base64') } },
+          ]),
+          { text: buildPrompt(memo, clips) },
         ],
       }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA },
@@ -76,9 +87,14 @@ export async function makePreview({ videoBuffer, mimeType, memo, durationSec }) 
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('')
   if (!text) throw new AiError(502, 'Gemini가 빈 답을 줬어. 다시 해봐.')
   try {
-    const lines = JSON.parse(text)
-    if (!Array.isArray(lines)) throw new Error('not array')
-    return { lines, usage: getUsage(), usageMeta: data.usageMetadata || null }
+    const arr = JSON.parse(text)
+    if (!Array.isArray(arr)) throw new Error('not array')
+    // 클립 번호로 결과를 짝짓는다. 빠진 클립은 lines가 null.
+    const results = clips.map((_, i) => {
+      const hit = arr.find((r) => Number(r.clip) === i + 1)
+      return { index: i, lines: Array.isArray(hit?.lines) ? hit.lines : null }
+    })
+    return { results, usage: getUsage(), usageMeta: data.usageMetadata || null }
   } catch {
     throw new AiError(502, 'Gemini 답을 표로 읽지 못했어. 다시 해봐.')
   }

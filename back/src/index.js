@@ -5,7 +5,7 @@ import { getUsage } from './ai/usage.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
-const MAX_UPLOAD_MB = 20 // 서버로 받는 "줄인 복사본" 최대 크기(영상 원본은 안 받는다)
+const MAX_UPLOAD_MB = 15 // 한 요청에 담는 "줄인 복사본" 합계 최대(영상 원본은 안 받는다)
 
 // 프론트(브라우저)가 이 서버를 부를 수 있게 허용. 배포 때 FRONT_ORIGIN으로 좁힌다.
 app.use(cors({ origin: process.env.FRONT_ORIGIN || 'http://localhost:5173' }))
@@ -19,33 +19,37 @@ app.get('/api/usage', (req, res) => {
   res.json(getUsage())
 })
 
-// 줄인 복사본(webm)을 받아 프리뷰를 만든다. 헤더: x-memo(URL 인코딩), x-duration(초)
-app.post(
-  '/api/preview',
-  express.raw({ type: ['video/*'], limit: `${MAX_UPLOAD_MB}mb` }),
-  async (req, res) => {
-    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-      return res.status(400).json({ error: '영상 파일이 안 왔어. 비디오 파일이 맞는지 확인해줘.' })
+// 줄인 복사본(webm) 여러 개를 JSON(base64)으로 받아 한 번에 프리뷰를 만든다.
+// body: { memo, clips: [{ name, durationSec, data(base64) }] }
+// Gemini는 요청 전체가 20MB 이하여야 해서(base64로 부풀려짐) 복사본 합계는 MAX_UPLOAD_MB(15MB)로 막는다.
+app.post('/api/preview', express.json({ limit: '24mb' }), async (req, res) => {
+  const { memo = '', clips } = req.body || {}
+  if (!Array.isArray(clips) || clips.length === 0 || clips.length > 10) {
+    return res.status(400).json({ error: '영상이 안 왔거나 개수가 이상해(1~10개). 비디오 파일이 맞는지 확인해줘.' })
+  }
+  try {
+    const prepared = clips.map((c) => ({
+      name: String(c.name || ''),
+      durationSec: Number(c.durationSec) || 0,
+      mimeType: 'video/webm',
+      buffer: Buffer.from(String(c.data || ''), 'base64'),
+    }))
+    if (prepared.some((c) => c.buffer.length === 0)) {
+      return res.status(400).json({ error: '빈 영상이 섞여 있어.' })
     }
-    try {
-      const memo = decodeURIComponent(req.get('x-memo') || '').slice(0, 2000)
-      const durationSec = Number(req.get('x-duration')) || 0
-      const out = await makePreview({
-        videoBuffer: req.body,
-        mimeType: (req.get('content-type') || 'video/webm').split(';')[0],
-        memo,
-        durationSec,
-      })
-      res.json(out)
-    } catch (e) {
-      if (e instanceof AiError) {
-        return res.status(e.status).json({ error: e.message, retryAfterSec: e.retryAfterSec, usage: getUsage() })
-      }
-      console.error('preview 오류:', e.message)
-      res.status(500).json({ error: '서버 오류가 났어.' })
+    const total = prepared.reduce((s, c) => s + c.buffer.length, 0)
+    if (total > MAX_UPLOAD_MB * 1048576) {
+      return res.status(413).json({ error: `줄인 복사본 합계가 ${MAX_UPLOAD_MB}MB를 넘어서 못 받아.` })
     }
-  },
-)
+    res.json(await makePreview({ clips: prepared, memo: String(memo).slice(0, 2000) }))
+  } catch (e) {
+    if (e instanceof AiError) {
+      return res.status(e.status).json({ error: e.message, retryAfterSec: e.retryAfterSec, usage: getUsage() })
+    }
+    console.error('preview 오류:', e.message)
+    res.status(500).json({ error: '서버 오류가 났어.' })
+  }
+})
 
 // 업로드가 너무 클 때 등 요청 오류를 한글로
 app.use((err, req, res, next) => {

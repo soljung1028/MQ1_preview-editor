@@ -7,7 +7,15 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const MAX_CLIPS = 10
 const MAX_CLIP_SEC = 120
 const MAX_TOTAL_SEC = 600
-const MAX_UPLOAD_MB = 20
+const GROUP_MB = 12 // 한 요청에 담는 줄인 복사본 합계(서버 15MB, Gemini 요청 20MB 한도 때문)
+
+const blobToBase64 = (blob) =>
+  new Promise((ok, no) => {
+    const r = new FileReader()
+    r.onload = () => ok(String(r.result).split(',')[1])
+    r.onerror = () => no(new Error('파일을 읽지 못했어.'))
+    r.readAsDataURL(blob)
+  })
 
 const tc = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -58,6 +66,9 @@ function App() {
     setRunning(true)
     setNotice('')
     setClips(files.map((f) => ({ name: f.name, shotDate: new Date(f.lastModified).toLocaleDateString('ko-KR'), state: '대기', lines: [] })))
+
+    // 1단계: 한 개씩 순서대로 줄인다. 실패한 클립만 표시하고 계속한다.
+    const ready = [] // {i, blob, durationSec}
     let totalSec = 0
     for (let i = 0; i < files.length; i++) {
       if (ctrl.signal.aborted) {
@@ -65,7 +76,6 @@ function App() {
         continue
       }
       const f = files[i]
-      setProgress(`${files.length}개 중 ${i + 1}번째 처리 중... (${f.name})`)
       try {
         updateClip(i, { state: '줄이는 중' })
         const { blob, durationSec } = await shrinkVideo(f, {
@@ -74,25 +84,54 @@ function App() {
         })
         if (durationSec > MAX_CLIP_SEC) throw new Error(`클립이 ${MAX_CLIP_SEC / 60}분을 넘어서 건너뛰었어.`)
         if (totalSec + durationSec > MAX_TOTAL_SEC) throw new Error(`묶음 전체 ${MAX_TOTAL_SEC / 60}분을 넘어서 건너뛰었어.`)
-        if (blob.size > MAX_UPLOAD_MB * 1048576) throw new Error(`줄인 복사본이 ${MAX_UPLOAD_MB}MB를 넘어서 건너뛰었어.`)
+        if (blob.size > GROUP_MB * 1048576) throw new Error(`줄인 복사본이 ${GROUP_MB}MB를 넘어서 건너뛰었어.`)
         totalSec += durationSec
-        updateClip(i, { state: 'AI가 읽는 중', durationSec })
-        setProgress(`${files.length}개 중 ${i + 1}번째 AI가 읽는 중... (${f.name})`)
+        updateClip(i, { state: '줄임 완료, AI 대기', durationSec })
+        ready.push({ i, blob, durationSec })
+      } catch (err) {
+        updateClip(i, { state: '실패', error: err.message })
+      }
+    }
+
+    // 2단계: 줄인 복사본을 크기 합계 GROUP_MB 이하로 묶어서, 묶음마다 요청 1번(=한도 1회)으로 보낸다.
+    const groups = []
+    for (const r of ready) {
+      const last = groups[groups.length - 1]
+      if (last && last.size + r.blob.size <= GROUP_MB * 1048576) {
+        last.items.push(r)
+        last.size += r.blob.size
+      } else groups.push({ items: [r], size: r.blob.size })
+    }
+    for (let g = 0; g < groups.length; g++) {
+      const { items } = groups[g]
+      if (ctrl.signal.aborted) {
+        items.forEach((r) => updateClip(r.i, { state: '취소됨' }))
+        continue
+      }
+      setProgress(`AI가 읽는 중... 요청 ${g + 1}/${groups.length} (클립 ${items.length}개)`)
+      items.forEach((r) => updateClip(r.i, { state: 'AI가 읽는 중' }))
+      try {
+        const payload = await Promise.all(
+          items.map(async (r) => ({ name: files[r.i].name, durationSec: r.durationSec, data: await blobToBase64(r.blob) })),
+        )
         const res = await fetch(`${API_URL}/api/preview`, {
           method: 'POST',
-          headers: { 'Content-Type': 'video/webm', 'x-memo': encodeURIComponent(memo), 'x-duration': String(durationSec) },
-          body: blob,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ memo, clips: payload }),
           signal: ctrl.signal,
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          if (res.status === 429) ctrl.abort() // 한도 초과면 남은 클립은 멈춘다
+          if (res.status === 429) ctrl.abort() // 한도 초과면 남은 요청은 멈춘다
           throw new Error(data.error || `서버 오류(${res.status})`)
         }
-        updateClip(i, { state: '완료', lines: data.lines })
+        data.results.forEach((out, k) => {
+          if (out.lines) updateClip(items[k].i, { state: '완료', lines: out.lines })
+          else updateClip(items[k].i, { state: '실패', error: 'AI가 이 클립의 결과를 안 줬어. 이 클립만 다시 해봐.' })
+        })
         setUsage(data.usage)
       } catch (err) {
-        updateClip(i, { state: '실패', error: ctrl.signal.aborted && err.name === 'AbortError' ? '취소됨' : err.message })
+        items.forEach((r) => updateClip(r.i, { state: '실패', error: err.name === 'AbortError' ? '취소됨' : err.message }))
       }
     }
     setProgress(ctrl.signal.aborted ? '멈췄어.' : '끝!')
