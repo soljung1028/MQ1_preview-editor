@@ -43,18 +43,8 @@ function buildPrompt(memo, clips) {
   ].join('\n')
 }
 
-// clips: [{ name, buffer, mimeType, durationSec }] — 한 번의 요청(=한도 1회)에 여러 클립을 담는다.
-export async function makePreview({ clips, memo }) {
-  const key = process.env.GEMINI_API_KEY
-  if (!key) throw new AiError(500, 'GEMINI_API_KEY가 없어. back/.env에 키를 넣어줘.')
-
-  const usage = getUsage()
-  if (usage.remaining <= 0) {
-    throw new AiError(429, `오늘 호출 한도(${usage.limit}회)를 다 썼어. 내일 다시 하거나 모델을 바꿔줘.`, { usage })
-  }
-
-  addUsage()
-  const res = await fetch(`${ENDPOINT}/${modelName()}:generateContent`, {
+function send(key, clips, memo) {
+  return fetch(`${ENDPOINT}/${modelName()}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
@@ -70,12 +60,34 @@ export async function makePreview({ clips, memo }) {
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA },
     }),
   })
+}
 
+// clips: [{ name, buffer, mimeType, durationSec }] — 한 번의 요청(=한도 1회)에 여러 클립을 담는다.
+export async function makePreview({ clips, memo }) {
+  const key = process.env.GEMINI_API_KEY
+  if (!key) throw new AiError(500, 'GEMINI_API_KEY가 없어. back/.env에 키를 넣어줘.')
+
+  const usage = getUsage()
+  if (usage.remaining <= 0) {
+    throw new AiError(429, `오늘 호출 한도(${usage.limit}회)를 다 썼어. 내일 다시 하거나 모델을 바꿔줘.`, { usage })
+  }
+
+  // 503(Gemini가 붐빔)은 잠깐 뒤 한 번만 자동으로 다시 시도한다. 시도마다 호출 횟수에 센다(보수적).
+  let res
+  for (let attempt = 0; attempt < 2; attempt++) {
+    addUsage()
+    res = await send(key, clips, memo)
+    if (res.status !== 503) break
+    await new Promise((ok) => setTimeout(ok, 8000))
+  }
   if (res.status === 429) {
     const retry = res.headers.get('retry-after')
     throw new AiError(429, 'Gemini가 "너무 많이 불렀다(429)"고 해. 잠시(1분쯤) 뒤에 다시 해줘. 하루 한도를 넘었을 수도 있어.', {
       retryAfterSec: retry ? Number(retry) : 60,
     })
+  }
+  if (res.status === 503) {
+    throw new AiError(503, 'Gemini가 지금 붐빈대(503). 잠깐 쉬었다가 다시 눌러줘. (자동으로 한 번 더 시도했는데도 안 됐어)')
   }
   if (!res.ok) {
     const body = await res.text()
