@@ -64,6 +64,7 @@ function App() {
       .then((data) => setStatus(data.ok ? '백엔드 연결 OK' : '백엔드 응답 이상'))
       .catch(() => setStatus('백엔드에 연결 못 함 (back 서버가 켜져 있나?)'))
     loadUsage()
+    if (token) checkLock() // 저장된 증표가 죽었으면 화면을 바로 잠금 상태로
     // 새로고침해도 가장 최근에 저장한 작업을 다시 보여준다
     fetch(`${API_URL}/api/workspace`)
       .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
@@ -197,8 +198,21 @@ function App() {
     setOrder(keys)
   }
 
+  // 증표가 아직 서버에서 유효한지 미리 확인(오래 걸리는 영상 줄이기 전에). 서버에 못 닿으면 일단 통과시키고 마지막 단계의 거부에 맡긴다
+  async function checkLock() {
+    try {
+      const res = await fetch(`${API_URL}/api/auth-check`, { headers: { Authorization: `Bearer ${token}` } })
+      if (res.status === 401) {
+        relock('잠금이 다시 걸렸어(시간이 지났거나 서버가 다시 켜졌어). 비밀번호를 다시 입력해줘.')
+        return false
+      }
+    } catch { /* 서버에 못 닿음 */ }
+    return true
+  }
+
   async function start() {
     if (!files.length) return setNotice('먼저 영상 파일을 골라줘.')
+    if (!(await checkLock())) return
     const ctrl = new AbortController()
     cancelRef.current = ctrl
     setRunning(true)
