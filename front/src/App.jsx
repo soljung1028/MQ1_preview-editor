@@ -52,6 +52,7 @@ function App() {
   const [pw, setPw] = useState('')
   const [lockMsg, setLockMsg] = useState('')
   const cancelRef = useRef(null)
+  const folderRef = useRef(null)
   const savingRef = useRef(false)
 
   const loadUsage = () =>
@@ -350,8 +351,9 @@ function App() {
       {saveMsg && <p style={{ fontSize: 13, opacity: 0.7 }}>{saveMsg}</p>}
       {restored && (
         <p data-testid="relink" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 10 }}>
-          저장된 작업을 불러왔어. 영상까지 다시 연결하려면 같은 파일을 다시 골라줘(영상은 서버에 없어서 이름으로 찾아 연결해).{' '}
-          <input type="file" accept="video/*" multiple onChange={relink} />
+          저장된 작업을 불러왔어. 영상을 다시 연결하려면 영상이 든 폴더를 골라줘.{' '}
+          <button type="button" onClick={() => folderRef.current?.click()}>폴더 선택</button>
+          <input ref={folderRef} type="file" webkitdirectory="" multiple onChange={relink} data-testid="relink-folder" style={{ display: 'none' }} />
         </p>
       )}
       {progress && <p><b>{progress}</b></p>}
