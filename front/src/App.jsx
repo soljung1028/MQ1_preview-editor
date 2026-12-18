@@ -85,10 +85,18 @@ function App() {
       .catch(() => setStatus('백엔드에 연결 못 함 (back 서버가 켜져 있나?)'))
     loadUsage()
     if (token) checkLock() // 저장된 증표가 죽었으면 화면을 바로 잠금 상태로
-    // 새로고침해도 가장 최근에 저장한 작업을 다시 보여준다
-    fetch(`${API_URL}/api/workspace`)
-      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
+  }, [])
+
+  // 저장된 작업도 잠겨 있다: 잠금을 풀어야(증표가 있어야) 가장 최근 저장분을 불러온다
+  useEffect(() => {
+    if (!token || loaded) return
+    fetch(`${API_URL}/api/workspace`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json().then((d) => ({ ok: r.ok, status: r.status, d })))
+      .then(({ ok, status, d }) => {
+        if (status === 401) {
+          relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
+          return
+        }
         if (!ok) throw new Error(d.error || '불러오기 실패')
         const w = d.workspace
         if (w) {
@@ -99,26 +107,33 @@ function App() {
           setThumbs(w.thumbs)
           setRestored(true)
         }
+        setLoaded(true)
       })
-      .catch((e) => setSaveMsg(`저장된 작업을 못 불러왔어: ${e.message}`))
-      .finally(() => setLoaded(true))
-  }, [])
+      .catch((e) => {
+        setSaveMsg(`저장된 작업을 못 불러왔어: ${e.message}`)
+        setLoaded(true)
+      })
+  }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 바뀌면 0.8초 뒤 자동 저장 (프리뷰 만드는 중에는 쉬고, 끝나면 저장)
   useEffect(() => {
-    if (!loaded || running || clips.length === 0) return
+    if (!token || !loaded || running || clips.length === 0) return
     const t = setTimeout(async () => {
       savingRef.current = true
       try {
         const res = await fetch(`${API_URL}/api/workspace`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             batchId, memo, clips,
             timeline: timelineOf(clips, order).map((x) => ({ key: x.key, thumb: thumbs[x.key] || null })),
           }),
         })
         const d = await res.json().catch(() => ({}))
+        if (res.status === 401) {
+          relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
+          throw new Error('잠겨 있어서 저장 못 했어')
+        }
         if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
         if (d.batchId !== batchId) setBatchId(d.batchId)
         setSaveMsg('저장됨')
@@ -128,7 +143,7 @@ function App() {
       savingRef.current = false
     }, 800)
     return () => clearTimeout(t)
-  }, [loaded, running, memo, clips, order, thumbs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token, loaded, running, memo, clips, order, thumbs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function unlock(e) {
     e.preventDefault()
@@ -334,7 +349,7 @@ function App() {
           data-testid="lock"
           style={{ border: '2px solid #b00020', borderRadius: 8, padding: 12, margin: '12px 0' }}
         >
-          <b>🔒 잠겨 있어</b> — 비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업 보기는 잠금과 상관없어)
+          <b>🔒 잠겨 있어</b> — 비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업도 잠금을 풀어야 보여)
           <div style={{ marginTop: 8 }}>
             <input
               type="password"
