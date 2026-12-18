@@ -4,7 +4,7 @@ import { makeThumb } from './lib/thumb.js'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
-// 업로드 제한 (치토 확정 2026-12-18)
+// 업로드 제한 (사용자 확정 2026-12-18)
 const MAX_CLIPS = 10
 const MAX_CLIP_SEC = 120
 const MAX_TOTAL_SEC = 600

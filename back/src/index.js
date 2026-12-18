@@ -12,7 +12,7 @@ const MAX_UPLOAD_MB = 15 // 한 요청에 담는 "줄인 복사본" 합계 최�
 // 프론트(브라우저)가 이 서버를 부를 수 있게 허용. 배포 때 FRONT_ORIGIN으로 좁힌다.
 app.use(cors({ origin: process.env.FRONT_ORIGIN || 'http://localhost:5173' }))
 
-// 앱 잠금: 비밀번호가 맞으면 증표를 준다. (잠그는 건 AI 호출 /api/preview 하나. 저장 API는 치토 결정으로 안 잠금)
+// 앱 잠금: 비밀번호가 맞으면 증표를 준다. (잠그는 건 AI 호출 /api/preview 하나. 저장 API는 사용자 결정으로 안 잠금)
 app.post('/api/login', express.json({ limit: '1kb' }), login)
 // 증표가 아직 유효한지 확인만 한다(화면이 영상 줄이기 전에 미리 물어봄)
 app.get('/api/auth-check', requireAuth, (req, res) => res.json({ ok: true }))
