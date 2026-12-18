@@ -59,6 +59,13 @@ function App() {
     setClips((cs) => cs.map((c, k) => (k === i ? { ...c, ...patch } : c)))
   }
 
+  // 줄 하나의 OK/★ 표시를 바꾼다 (지금은 화면 state만, 저장은 M4a)
+  function updateLine(i, k, patch) {
+    setClips((cs) =>
+      cs.map((c, ci) => (ci === i ? { ...c, lines: c.lines.map((l, lk) => (lk === k ? { ...l, ...patch } : l)) } : c)),
+    )
+  }
+
   async function start() {
     if (!files.length) return setNotice('먼저 영상 파일을 골라줘.')
     const ctrl = new AbortController()
@@ -188,15 +195,29 @@ function App() {
           {c.error && <p style={{ color: '#b00020' }}>{c.error}</p>}
           {c.lines.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, tableLayout: 'fixed', color: 'var(--text-h)' }}>
-              <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 110 }} /><col style={{ width: '30%' }} /></colgroup>
+              <colgroup><col style={{ width: 50 }} /><col style={{ width: 50 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 110 }} /><col style={{ width: '28%' }} /></colgroup>
               <thead>
                 <tr style={{ textAlign: 'left' }}>
-                  <th>타임코드</th><th>장면 내용</th><th>등장인물</th><th>대사</th>
+                  <th>OK</th><th>★</th><th>타임코드</th><th>장면 내용</th><th>등장인물</th><th>대사</th>
                 </tr>
               </thead>
               <tbody>
                 {c.lines.map((l, k) => (
-                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top' }}>
+                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top', background: l.ok ? 'rgba(46, 160, 67, 0.15)' : undefined }}>
+                    <td style={{ padding: '8px 0' }}>
+                      <input type="checkbox" aria-label="OK" checked={!!l.ok} onChange={(e) => updateLine(i, k, { ok: e.target.checked })} />
+                    </td>
+                    <td style={{ padding: '4px 0' }}>
+                      <button
+                        type="button"
+                        aria-label="중요 장면 ★"
+                        aria-pressed={!!l.star}
+                        onClick={() => updateLine(i, k, { star: !l.star })}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, padding: 0, color: l.star ? '#f5a623' : '#999' }}
+                      >
+                        {l.star ? '★' : '☆'}
+                      </button>
+                    </td>
                     <td style={{ whiteSpace: 'nowrap', padding: '8px 8px 8px 0' }}>{l.start}~{l.end}</td>
                     <td style={{ padding: 8 }}>{l.scene}</td>
                     <td style={{ padding: 8 }}>{l.people}</td>
