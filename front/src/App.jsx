@@ -48,6 +48,9 @@ function App() {
   const [restored, setRestored] = useState(false) // 새로고침으로 불러온 작업인지
   const [linked, setLinked] = useState({}) // 파일 이름 -> 다시 연결된 영상 파일(브라우저 메모리에만)
   const [saveMsg, setSaveMsg] = useState('')
+  const [token, setToken] = useState(() => sessionStorage.getItem('mq1-token') || '') // 앱 잠금 증표(탭 닫으면 사라짐)
+  const [pw, setPw] = useState('')
+  const [lockMsg, setLockMsg] = useState('')
   const cancelRef = useRef(null)
   const savingRef = useRef(false)
 
@@ -104,6 +107,31 @@ function App() {
     }, 800)
     return () => clearTimeout(t)
   }, [loaded, running, memo, clips, order, thumbs]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function unlock(e) {
+    e.preventDefault()
+    setLockMsg('')
+    try {
+      const res = await fetch(`${API_URL}/api/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pw }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
+      sessionStorage.setItem('mq1-token', d.token)
+      setToken(d.token)
+      setPw('')
+    } catch (err) {
+      setLockMsg(err instanceof TypeError ? '백엔드에 연결 못 했어. back 서버가 켜져 있나?' : err.message)
+    }
+  }
+
+  function relock(msg = '') {
+    sessionStorage.removeItem('mq1-token')
+    setToken('')
+    setLockMsg(msg)
+  }
 
   function pick(e) {
     const picked = [...e.target.files]
@@ -230,13 +258,17 @@ function App() {
         )
         const res = await fetch(`${API_URL}/api/preview`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ memo, clips: payload }),
           signal: ctrl.signal,
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
           if (res.status === 429) ctrl.abort() // 한도 초과면 남은 요청은 멈춘다
+          if (res.status === 401) {
+            ctrl.abort() // 증표가 만료됐거나 서버가 다시 켜진 경우: 다시 잠그고 남은 요청 멈춤
+            relock('잠금이 다시 걸렸어(시간이 지났거나 서버가 다시 켜졌어). 비밀번호를 다시 입력해줘.')
+          }
           throw new Error(data.error || `서버 오류(${res.status})`)
         }
         data.results.forEach((out, k) => {
@@ -261,6 +293,33 @@ function App() {
         {usage && ` · 오늘 AI 호출 ${usage.used}/${usage.limit}회 (남은 ${usage.remaining}회, ${usage.model})`}
       </p>
 
+      {!token && (
+        <form
+          onSubmit={unlock}
+          data-testid="lock"
+          style={{ border: '2px solid #b00020', borderRadius: 8, padding: 12, margin: '12px 0' }}
+        >
+          <b>🔒 잠겨 있어</b> — 비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업 보기는 잠금과 상관없어)
+          <div style={{ marginTop: 8 }}>
+            <input
+              type="password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              placeholder="비밀번호"
+              autoComplete="current-password"
+              aria-label="비밀번호"
+            />
+            <button type="submit" disabled={!pw} style={{ marginLeft: 8 }}>잠금 풀기</button>
+          </div>
+          {lockMsg && <p data-testid="lock-msg" style={{ color: '#b00020', margin: '8px 0 0' }}>{lockMsg}</p>}
+        </form>
+      )}
+      {token && (
+        <p style={{ fontSize: 13 }}>
+          🔓 잠금 풀림 <button type="button" onClick={() => relock()} style={{ marginLeft: 6 }}>다시 잠그기</button>
+        </p>
+      )}
+
       <label>
         묶음 맥락 메모 (선택: 장소·상황·등장인물·이번 영상 목표)
         <textarea
@@ -274,7 +333,7 @@ function App() {
 
       <p>
         <input type="file" accept="video/*" multiple onChange={pick} disabled={running} />
-        <button onClick={start} disabled={running || !files.length} style={{ marginLeft: 8 }}>
+        <button onClick={start} disabled={running || !files.length || !token} title={token ? '' : '먼저 잠금을 풀어줘'} style={{ marginLeft: 8 }}>
           프리뷰 만들기 ({files.length}개)
         </button>
         {running && (

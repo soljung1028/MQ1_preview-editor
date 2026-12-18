@@ -3,6 +3,7 @@ import cors from 'cors'
 import { makePreview, AiError } from './ai/gemini.js'
 import { getUsage } from './ai/usage.js'
 import { saveBatch, loadLatest, DbError } from './db.js'
+import { login, requireAuth } from './auth.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -10,6 +11,9 @@ const MAX_UPLOAD_MB = 15 // 한 요청에 담는 "줄인 복사본" 합계 최�
 
 // 프론트(브라우저)가 이 서버를 부를 수 있게 허용. 배포 때 FRONT_ORIGIN으로 좁힌다.
 app.use(cors({ origin: process.env.FRONT_ORIGIN || 'http://localhost:5173' }))
+
+// 앱 잠금: 비밀번호가 맞으면 증표를 준다. (잠그는 건 AI 호출 /api/preview 하나. 저장 API는 치토 결정으로 안 잠금)
+app.post('/api/login', express.json({ limit: '1kb' }), login)
 
 app.get('/health', (req, res) => {
   res.json({ ok: true })
@@ -23,7 +27,8 @@ app.get('/api/usage', (req, res) => {
 // 줄인 복사본(webm) 여러 개를 JSON(base64)으로 받아 한 번에 프리뷰를 만든다.
 // body: { memo, clips: [{ name, durationSec, data(base64) }] }
 // Gemini는 요청 전체가 20MB 이하여야 해서(base64로 부풀려짐) 복사본 합계는 MAX_UPLOAD_MB(15MB)로 막는다.
-app.post('/api/preview', express.json({ limit: '24mb' }), async (req, res) => {
+// 증표 검사를 큰 본문 읽기보다 먼저 해서, 잠긴 채로는 영상 덩어리를 받지도 않는다
+app.post('/api/preview', requireAuth, express.json({ limit: '24mb' }), async (req, res) => {
   const { memo = '', clips } = req.body || {}
   if (!Array.isArray(clips) || clips.length === 0 || clips.length > 10) {
     return res.status(400).json({ error: '영상이 안 왔거나 개수가 이상해(1~10개). 비디오 파일이 맞는지 확인해줘.' })
