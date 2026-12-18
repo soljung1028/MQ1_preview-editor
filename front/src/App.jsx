@@ -12,7 +12,7 @@ const GROUP_MB = 12 // 한 요청에 담는 줄인 복사본 합계(서버 15MB,
 const blobToBase64 = (blob) =>
   new Promise((ok, no) => {
     const r = new FileReader()
-    r.onload = () => ok(String(r.result).split(',')[1])
+    r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(';base64,') + 8)) // 형식 이름에 쉼표(codecs=vp9,opus)가 있어서 split(',')를 쓰면 안 된다
     r.onerror = () => no(new Error('파일을 읽지 못했어.'))
     r.readAsDataURL(blob)
   })

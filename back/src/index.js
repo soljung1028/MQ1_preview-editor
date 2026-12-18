@@ -34,9 +34,11 @@ app.post('/api/preview', express.json({ limit: '24mb' }), async (req, res) => {
       mimeType: 'video/webm',
       buffer: Buffer.from(String(c.data || ''), 'base64'),
     }))
-    if (prepared.some((c) => c.buffer.length === 0)) {
-      return res.status(400).json({ error: '빈 영상이 섞여 있어.' })
+    if (prepared.some((c) => c.buffer.length < 1000)) {
+      return res.status(400).json({ error: '비었거나 너무 작은 영상이 섞여 있어.' })
     }
+    // 확인용(내용은 안 찍고 크기·파일 머리 4바이트만): 정상 webm은 1a45dfa3로 시작
+    console.log('preview 요청:', prepared.map((c) => `${c.name} ${c.buffer.length}B ${c.buffer.subarray(0, 4).toString('hex')}`).join(' | '))
     const total = prepared.reduce((s, c) => s + c.buffer.length, 0)
     if (total > MAX_UPLOAD_MB * 1048576) {
       return res.status(413).json({ error: `줄인 복사본 합계가 ${MAX_UPLOAD_MB}MB를 넘어서 못 받아.` })
