@@ -14,7 +14,7 @@ const blobToBase64 = (blob) =>
   new Promise((ok, no) => {
     const r = new FileReader()
     r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(';base64,') + 8)) // 형식 이름에 쉼표(codecs=vp9,opus)가 있어서 split(',')를 쓰면 안 된다
-    r.onerror = () => no(new Error('파일을 읽지 못했어.'))
+    r.onerror = () => no(new Error('파일 읽기 실패'))
     r.readAsDataURL(blob)
   })
 
@@ -82,8 +82,8 @@ function App() {
   useEffect(() => {
     fetch(`${API_URL}/health`)
       .then((res) => res.json())
-      .then((data) => setStatus(data.ok ? '백엔드 연결 OK' : '백엔드 응답 이상'))
-      .catch(() => setStatus('백엔드에 연결 못 함 (back 서버가 켜져 있나?)'))
+      .then((data) => setStatus(data.ok ? '백엔드 연결 OK' : '서버 응답 이상'))
+      .catch(() => setStatus('서버 연결 실패'))
     loadUsage()
     if (token) checkLock() // 저장된 증표가 죽었으면 화면을 바로 잠금 상태로
   }, [])
@@ -95,7 +95,7 @@ function App() {
       .then((r) => r.json().then((d) => ({ ok: r.ok, status: r.status, d })))
       .then(({ ok, status, d }) => {
         if (status === 401) {
-          relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
+          relock('잠금 다시 걸림 · 비밀번호 재입력')
           return
         }
         if (!ok) throw new Error(d.error || '불러오기 실패')
@@ -111,7 +111,7 @@ function App() {
         setLoaded(true)
       })
       .catch((e) => {
-        setSaveMsg(`저장된 작업을 못 불러왔어: ${e.message}`)
+        setSaveMsg(`저장된 작업 불러오기 실패: ${e.message}`)
         setLoaded(true)
       })
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,8 +130,8 @@ function App() {
       })
       const d = await res.json().catch(() => ({}))
       if (res.status === 401) {
-        relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
-        throw new Error('잠겨 있어서 저장 못 했어')
+        relock('잠금 다시 걸림 · 비밀번호 재입력')
+        throw new Error('잠금 상태라 저장 안 됨')
       }
       if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
       if (d.batchId !== batchId) setBatchId(d.batchId)
@@ -164,7 +164,7 @@ function App() {
       setToken(d.token)
       setPw('')
     } catch (err) {
-      setLockMsg(err instanceof TypeError ? '백엔드에 연결 못 했어. back 서버가 켜져 있나?' : err.message)
+      setLockMsg(err instanceof TypeError ? '서버 연결 실패' : err.message)
     }
   }
 
@@ -179,10 +179,10 @@ function App() {
     const videos = picked.filter((f) => f.type.startsWith('video/'))
     const msgs = []
     if (videos.length < picked.length) {
-      msgs.push(`비디오가 아닌 파일 ${picked.length - videos.length}개는 뺐어. (영상 파일만 올릴 수 있어)`)
+      msgs.push(`영상이 아닌 파일 ${picked.length - videos.length}개 제외`)
     }
     if (videos.length > MAX_CLIPS) {
-      msgs.push(`한 번에 최대 ${MAX_CLIPS}개까지라 앞의 ${MAX_CLIPS}개만 골랐어.`)
+      msgs.push(`최대 ${MAX_CLIPS}개까지만 선택됨`)
     }
     setNotice(msgs.join(' '))
     setFiles(videos.slice(0, MAX_CLIPS))
@@ -222,7 +222,7 @@ function App() {
       }
     }
     setLinked((l) => ({ ...l, ...m }))
-    setNotice(hit ? `${hit}개 영상을 다시 연결했어.` : '이름이 같은 영상을 못 찾았어. 저장된 클립 이름과 같은 파일이어야 해.')
+    setNotice(hit ? `영상 ${hit}개 연결됨` : '이름이 같은 영상 없음 (저장된 클립 이름과 동일해야 함)')
   }
 
   // 타임라인: OK한 줄만. 순서를 직접 바꾼 적 없으면 클립 순서·줄 순서대로, 바꿨으면 그 순서대로(새로 OK한 줄은 맨 뒤)
@@ -242,7 +242,7 @@ function App() {
     try {
       const res = await fetch(`${API_URL}/api/auth-check`, { headers: { Authorization: `Bearer ${token}` } })
       if (res.status === 401) {
-        relock('잠금이 다시 걸렸어(시간이 지났거나 서버가 다시 켜졌어). 비밀번호를 다시 입력해줘.')
+        relock('잠금 다시 걸림 (시간 경과 또는 서버 재시작) · 비밀번호 재입력')
         return false
       }
     } catch { /* 서버에 못 닿음 */ }
@@ -250,7 +250,7 @@ function App() {
   }
 
   async function start() {
-    if (!files.length) return setNotice('먼저 영상 파일을 골라줘.')
+    if (!files.length) return setNotice('영상 먼저 선택')
     if (!(await checkLock())) return
     const ctrl = new AbortController()
     cancelRef.current = ctrl
@@ -276,11 +276,11 @@ function App() {
         updateClip(i, { state: '줄이는 중' })
         const { blob, durationSec } = await shrinkVideo(f, {
           signal: ctrl.signal,
-          onProgress: (p) => setProgress(`${files.length}개 중 ${i + 1}번째 줄이는 중... ${Math.round(p * 100)}% (${f.name})`),
+          onProgress: (p) => setProgress(`영상 줄이는 중 ${i + 1}/${files.length} · ${Math.round(p * 100)}% · ${f.name}`),
         })
-        if (durationSec > MAX_CLIP_SEC) throw new Error(`클립이 ${MAX_CLIP_SEC / 60}분을 넘어서 건너뛰었어.`)
-        if (totalSec + durationSec > MAX_TOTAL_SEC) throw new Error(`묶음 전체 ${MAX_TOTAL_SEC / 60}분을 넘어서 건너뛰었어.`)
-        if (blob.size > GROUP_MB * 1048576) throw new Error(`줄인 복사본이 ${GROUP_MB}MB를 넘어서 건너뛰었어.`)
+        if (durationSec > MAX_CLIP_SEC) throw new Error(`클립 ${MAX_CLIP_SEC / 60}분 초과로 제외됨`)
+        if (totalSec + durationSec > MAX_TOTAL_SEC) throw new Error(`전체 ${MAX_TOTAL_SEC / 60}분 초과로 제외됨`)
+        if (blob.size > GROUP_MB * 1048576) throw new Error(`줄인 복사본 ${GROUP_MB}MB 초과로 제외됨`)
         totalSec += durationSec
         updateClip(i, { state: '줄임 완료, AI 대기', durationSec })
         ready.push({ i, blob, durationSec })
@@ -304,8 +304,8 @@ function App() {
         items.forEach((r) => updateClip(r.i, { state: '취소됨' }))
         continue
       }
-      setProgress(`AI가 읽는 중... 요청 ${g + 1}/${groups.length} (클립 ${items.length}개)`)
-      items.forEach((r) => updateClip(r.i, { state: 'AI가 읽는 중' }))
+      setProgress(`AI 분석 중 ${g + 1}/${groups.length} (클립 ${items.length}개)`)
+      items.forEach((r) => updateClip(r.i, { state: 'AI 분석 중' }))
       try {
         const payload = await Promise.all(
           items.map(async (r) => ({ name: files[r.i].name, durationSec: r.durationSec, data: await blobToBase64(r.blob) })),
@@ -321,20 +321,20 @@ function App() {
           if (res.status === 429) ctrl.abort() // 한도 초과면 남은 요청은 멈춘다
           if (res.status === 401) {
             ctrl.abort() // 증표가 만료됐거나 서버가 다시 켜진 경우: 다시 잠그고 남은 요청 멈춤
-            relock('잠금이 다시 걸렸어(시간이 지났거나 서버가 다시 켜졌어). 비밀번호를 다시 입력해줘.')
+            relock('잠금 다시 걸림 (시간 경과 또는 서버 재시작) · 비밀번호 재입력')
           }
           throw new Error(data.error || `서버 오류(${res.status})`)
         }
         data.results.forEach((out, k) => {
           if (out.lines) updateClip(items[k].i, { state: '완료', lines: out.lines })
-          else updateClip(items[k].i, { state: '실패', error: 'AI가 이 클립의 결과를 안 줬어. 이 클립만 다시 해봐.' })
+          else updateClip(items[k].i, { state: '실패', error: 'AI 결과 없음 · 이 클립만 다시 시도' })
         })
         setUsage(data.usage)
       } catch (err) {
         items.forEach((r) => updateClip(r.i, { state: '실패', error: err.name === 'AbortError' ? '취소됨' : err.message }))
       }
     }
-    setProgress(ctrl.signal.aborted ? '멈췄어.' : '끝!')
+    setProgress(ctrl.signal.aborted ? '중단됨' : '완료')
     setRunning(false)
     loadUsage()
   }
@@ -348,7 +348,7 @@ function App() {
         <div className="topbar-in">
           <h1>
             프리뷰 에디터
-            <small>촬영한 영상에서 쓸 장면(OK 컷)을 골라 가편 순서를 만들어요</small>
+            <small>OK 컷 고르기 → 가편 순서 만들기</small>
           </h1>
           <span className={`chip ${backendOk ? '' : 'bad'}`} title={usage ? `AI 모델: ${usage.model}` : ''}>
             <span className="dot" />
@@ -357,7 +357,7 @@ function App() {
           </span>
           {token && (
             <button type="button" className="chip" onClick={() => relock()}>
-              🔓 잠금 풀림 · 다시 잠그기
+              🔓 잠금 해제됨 · 다시 잠그기
             </button>
           )}
         </div>
@@ -366,10 +366,8 @@ function App() {
       <main className="page">
         {!token && (
           <form onSubmit={unlock} data-testid="lock" className="card lock">
-            <h2>🔒 잠겨 있어</h2>
-            <p className="hint" style={{ color: 'var(--text)' }}>
-              비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업도 잠금을 풀어야 보여)
-            </p>
+            <h2>🔒 잠금</h2>
+            <p className="hint" style={{ color: 'var(--text)' }}>비밀번호 입력 필요</p>
             <div className="lock-row">
               <input
                 type="password"
@@ -387,23 +385,23 @@ function App() {
 
         <section className="card steps">
           <label className="step">
-            <span className="step-label">① 맥락 메모 (선택: 장소·상황·등장인물·이번 영상 목표)</span>
-            <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} disabled={running} />
+            <span className="step-label">① 맥락 메모 (선택)</span>
+            <textarea placeholder="장소 · 상황 · 등장인물 · 영상 목표" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} disabled={running} />
           </label>
           <div className="memo-row">
             <button type="button" className="btn" data-testid="save-memo" onClick={saveNow} disabled={!token || !loaded || running}>
               저장하기
             </button>
             <span className="hint">
-              프리뷰를 만들 때 AI가 이 메모를 참고해. 영상을 고르기 전에도 저장할 수 있어.{saveMsg && ` · ${saveMsg}`}
+              AI가 프리뷰 만들 때 참고{saveMsg && ` · ${saveMsg}`}
             </span>
           </div>
 
           <div className="step">
-            <span className="step-label">② 영상 고르기 → 프리뷰 만들기</span>
+            <span className="step-label">② 영상 선택 → 프리뷰 만들기</span>
             <div className="pick-row">
               <input type="file" accept="video/*" multiple onChange={pick} disabled={running} />
-              <button className="btn btn-main" onClick={start} disabled={!canStart} title={token ? '' : '먼저 잠금을 풀어줘'}>
+              <button className="btn btn-main" onClick={start} disabled={!canStart} title={token ? '' : '먼저 잠금 해제'}>
                 프리뷰 만들기 ({files.length}개)
               </button>
               {running && (
@@ -411,7 +409,7 @@ function App() {
               )}
             </div>
             <p className="hint" style={{ marginTop: 8 }}>
-              영상 원본은 서버에 안 올라가. 브라우저가 작게 줄인 복사본만 AI에 보내. (최대 {MAX_CLIPS}개, 클립당 {MAX_CLIP_SEC / 60}분, 전체 {MAX_TOTAL_SEC / 60}분) 처리 중에는 이 탭을 닫지 마.
+              원본은 서버에 올라가지 않음 · 최대 {MAX_CLIPS}개, 클립당 {MAX_CLIP_SEC / 60}분, 전체 {MAX_TOTAL_SEC / 60}분 · 처리 중 탭 닫기 금지
             </p>
           </div>
 
@@ -419,7 +417,7 @@ function App() {
           {progress && <p className="progress">{progress}</p>}
           {restored && (
             <p data-testid="relink" className="hint" style={{ color: 'var(--text)', border: '1px dashed var(--border)', borderRadius: 10, padding: 10 }}>
-              저장된 작업을 불러왔어. 영상을 다시 연결하려면 영상이 든 폴더를 골라줘.{' '}
+              저장된 작업 불러옴 · 영상 다시 연결하려면 폴더 선택{' '}
               <button type="button" className="btn" style={{ padding: '4px 12px' }} onClick={() => folderRef.current?.click()}>폴더 선택</button>
               <input ref={folderRef} type="file" webkitdirectory="" multiple onChange={relink} data-testid="relink-folder" style={{ display: 'none' }} />
             </p>
@@ -435,7 +433,7 @@ function App() {
               </button>
             </div>
             {timeline.length === 0 ? (
-              <p className="hint">아래 프리뷰에서 OK를 체크하면 여기에 순서대로 붙어. 칸을 끌어서 순서를 바꿀 수 있어.</p>
+              <p className="hint">OK 체크한 장면이 여기에 쌓임 · 끌어서 순서 변경</p>
             ) : (
               <ol data-testid="timeline">
                 {timeline.map((x, n) => (
