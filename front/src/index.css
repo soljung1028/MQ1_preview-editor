@@ -95,6 +95,7 @@ button.chip:hover { background: var(--card); }
 .mv { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); }
 .mv:hover:not(:disabled) { background: var(--card); border-color: var(--text); }
 .mv:disabled { opacity: 0.3; }
+.mv.rm:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 /* ---------- 클립 카드 ---------- */
 .clip-title { font-size: 16px; font-weight: 600; }

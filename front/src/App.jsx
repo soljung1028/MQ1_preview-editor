@@ -469,6 +469,7 @@ function App() {
                     </span>
                     <button type="button" className="mv" aria-label={`${n + 1}번 칸 위로`} disabled={n === 0} onClick={() => moveItem(n, n - 1)}>↑</button>
                     <button type="button" className="mv" aria-label={`${n + 1}번 칸 아래로`} disabled={n === timeline.length - 1} onClick={() => moveItem(n, n + 1)}>↓</button>
+                    <button type="button" className="mv rm" aria-label={`${n + 1}번 칸 타임라인에서 빼기`} title="타임라인에서 빼기(OK 해제)" onClick={() => updateLine(x.i, x.k, { ok: false })}>✕</button>
                   </li>
                 ))}
               </ol>
