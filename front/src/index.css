@@ -11,8 +11,8 @@
   --star: #f5a623; /* 중요 표시 ★ (기존 값 유지) */
   --code-bg: rgba(36, 79, 40, 0.08);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Pretendard Variable', Pretendard, system-ui, 'Segoe UI', sans-serif;
+  --heading: 'Pretendard Variable', Pretendard, system-ui, 'Segoe UI', sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
