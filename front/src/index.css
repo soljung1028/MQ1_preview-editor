@@ -111,3 +111,7 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--text); }
 .lines-wrap { overflow-x: auto; }
 .page > * { min-width: 0; }
 .memo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: -6px; }
+.cell .grip { color: var(--muted); font-size: 18px; line-height: 1; user-select: none; }
+.cell.drop-before { box-shadow: 0 -5px 0 -1px var(--text); }
+.cell.drop-after { box-shadow: 0 5px 0 -1px var(--text); }
+.cell.drop-before, .cell.drop-after { border-color: var(--text); background: var(--bg); }

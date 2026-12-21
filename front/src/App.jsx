@@ -62,6 +62,7 @@ function App() {
   const [clips, setClips] = useState([]) // {name, shotDate, durationSec, state, error, lines}
   const [order, setOrder] = useState([]) // 타임라인 순서: 줄 키("클립번호-줄번호") 목록. 화면 state만 (저장은 M4a)
   const [dragKey, setDragKey] = useState(null)
+  const [overKey, setOverKey] = useState(null) // 끌고 있는 칸이 지금 놓일 자리(표시용)
   const [batchId, setBatchId] = useState(null) // 저장된 묶음 id (Supabase)
   const [thumbs, setThumbs] = useState({}) // 줄 키 -> 작은 썸네일(data URL)
   const [loaded, setLoaded] = useState(false) // 저장된 작업 불러오기를 끝냈는지
@@ -440,18 +441,26 @@ function App() {
                 {timeline.map((x, n) => (
                   <li
                     key={x.key}
-                    className="cell"
+                    className={`cell${dragKey && overKey === x.key && dragKey !== x.key ? (timeline.findIndex((t) => t.key === dragKey) < n ? ' drop-after' : ' drop-before') : ''}`}
                     draggable
                     onDragStart={() => setDragKey(x.key)}
-                    onDragOver={(e) => e.preventDefault()}
+                    onDragOver={(e) => {
+                      e.preventDefault()
+                      if (overKey !== x.key) setOverKey(x.key)
+                    }}
                     onDrop={() => {
                       const from = timeline.findIndex((t) => t.key === dragKey)
                       if (from >= 0) moveItem(from, n)
                       setDragKey(null)
+                      setOverKey(null)
                     }}
-                    onDragEnd={() => setDragKey(null)}
+                    onDragEnd={() => {
+                      setDragKey(null)
+                      setOverKey(null)
+                    }}
                     style={{ opacity: dragKey === x.key ? 0.4 : 1 }}
                   >
+                    <span className="grip" aria-hidden="true">⠿</span>
                     <b className="no">{n + 1}</b>
                     {thumbs[x.key] && <img src={thumbs[x.key]} alt="" />}
                     <span className="tcode">{x.line.start}~{x.line.end}</span>
