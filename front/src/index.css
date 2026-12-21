@@ -110,3 +110,4 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--text); }
 
 .lines-wrap { overflow-x: auto; }
 .page > * { min-width: 0; }
+.memo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: -6px; }

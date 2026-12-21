@@ -105,7 +105,7 @@ function App() {
           setClips(w.clips)
           setOrder(w.order)
           setThumbs(w.thumbs)
-          setRestored(true)
+          if (w.clips.length) setRestored(true)
         }
         setLoaded(true)
       })
@@ -115,33 +115,36 @@ function App() {
       })
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 지금 화면 상태를 저장한다 (자동 저장과 '저장하기' 버튼이 같이 쓴다)
+  async function saveNow() {
+    savingRef.current = true
+    try {
+      const res = await fetch(`${API_URL}/api/workspace`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          batchId, memo, clips,
+          timeline: timelineOf(clips, order).map((x) => ({ key: x.key, thumb: thumbs[x.key] || null })),
+        }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (res.status === 401) {
+        relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
+        throw new Error('잠겨 있어서 저장 못 했어')
+      }
+      if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
+      if (d.batchId !== batchId) setBatchId(d.batchId)
+      setSaveMsg('저장됨')
+    } catch (e) {
+      setSaveMsg(`저장 실패: ${e.message}`)
+    }
+    savingRef.current = false
+  }
+
   // 바뀌면 0.8초 뒤 자동 저장 (프리뷰 만드는 중에는 쉬고, 끝나면 저장)
   useEffect(() => {
     if (!token || !loaded || running || clips.length === 0) return
-    const t = setTimeout(async () => {
-      savingRef.current = true
-      try {
-        const res = await fetch(`${API_URL}/api/workspace`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            batchId, memo, clips,
-            timeline: timelineOf(clips, order).map((x) => ({ key: x.key, thumb: thumbs[x.key] || null })),
-          }),
-        })
-        const d = await res.json().catch(() => ({}))
-        if (res.status === 401) {
-          relock('잠금이 다시 걸렸어. 비밀번호를 다시 입력해줘.')
-          throw new Error('잠겨 있어서 저장 못 했어')
-        }
-        if (!res.ok) throw new Error(d.error || `서버 오류(${res.status})`)
-        if (d.batchId !== batchId) setBatchId(d.batchId)
-        setSaveMsg('저장됨')
-      } catch (e) {
-        setSaveMsg(`저장 실패: ${e.message}`)
-      }
-      savingRef.current = false
-    }, 800)
+    const t = setTimeout(saveNow, 800)
     return () => clearTimeout(t)
   }, [token, loaded, running, memo, clips, order, thumbs]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -386,6 +389,14 @@ function App() {
             <span className="step-label">① 맥락 메모 (선택: 장소·상황·등장인물·이번 영상 목표)</span>
             <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} disabled={running} />
           </label>
+          <div className="memo-row">
+            <button type="button" className="btn" data-testid="save-memo" onClick={saveNow} disabled={!token || !loaded || running}>
+              저장하기
+            </button>
+            <span className="hint">
+              프리뷰를 만들 때 AI가 이 메모를 참고해. 영상을 고르기 전에도 저장할 수 있어.{saveMsg && ` · ${saveMsg}`}
+            </span>
+          </div>
 
           <div className="step">
             <span className="step-label">② 영상 고르기 → 프리뷰 만들기</span>
@@ -405,7 +416,6 @@ function App() {
 
           {notice && <p className="err" style={{ margin: 0 }}>{notice}</p>}
           {progress && <p className="progress">{progress}</p>}
-          {saveMsg && <p className="hint">{saveMsg}</p>}
           {restored && (
             <p data-testid="relink" className="hint" style={{ color: 'var(--text)', border: '1px dashed var(--border)', borderRadius: 10, padding: 10 }}>
               저장된 작업을 불러왔어. 영상을 다시 연결하려면 영상이 든 폴더를 골라줘.{' '}
