@@ -347,7 +347,7 @@ function App() {
         <form
           onSubmit={unlock}
           data-testid="lock"
-          style={{ border: '2px solid #b00020', borderRadius: 8, padding: 12, margin: '12px 0' }}
+          style={{ border: '2px solid var(--danger)', borderRadius: 8, padding: 12, margin: '12px 0' }}
         >
           <b>🔒 잠겨 있어</b> — 비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업도 잠금을 풀어야 보여)
           <div style={{ marginTop: 8 }}>
@@ -361,7 +361,7 @@ function App() {
             />
             <button type="submit" disabled={!pw} style={{ marginLeft: 8 }}>잠금 풀기</button>
           </div>
-          {lockMsg && <p data-testid="lock-msg" style={{ color: '#b00020', margin: '8px 0 0' }}>{lockMsg}</p>}
+          {lockMsg && <p data-testid="lock-msg" style={{ color: 'var(--danger)', margin: '8px 0 0' }}>{lockMsg}</p>}
         </form>
       )}
       {token && (
@@ -396,7 +396,7 @@ function App() {
         영상 원본은 서버에 안 올라가. 브라우저가 작게 줄인 복사본만 AI에 보내. (최대 {MAX_CLIPS}개, 클립당 {MAX_CLIP_SEC / 60}분, 전체 {MAX_TOTAL_SEC / 60}분)
         처리 중에는 이 탭을 닫지 마.
       </p>
-      {notice && <p style={{ color: '#b00020' }}>{notice}</p>}
+      {notice && <p style={{ color: 'var(--danger)' }}>{notice}</p>}
       {saveMsg && <p style={{ fontSize: 13, opacity: 0.7 }}>{saveMsg}</p>}
       {restored && (
         <p data-testid="relink" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 10 }}>
@@ -441,7 +441,7 @@ function App() {
                   {thumbs[x.key] && <img src={thumbs[x.key]} alt="" style={{ width: 64, borderRadius: 4 }} />}
                   <span style={{ whiteSpace: 'nowrap' }}>{x.line.start}~{x.line.end}</span>
                   <span style={{ flex: 1 }}>
-                    {x.line.star && <span style={{ color: '#f5a623' }}>★ </span>}
+                    {x.line.star && <span style={{ color: 'var(--star)' }}>★ </span>}
                     {x.line.scene}
                     <span style={{ fontSize: 12, opacity: 0.7 }}> · {x.i + 1}번 {x.clipName}</span>
                   </span>
@@ -464,7 +464,7 @@ function App() {
             {c.durationSec != null && ` · 분량 ${tc(c.durationSec)}`} · {c.state}
             {restored && ` · 영상 ${linked[c.name] ? '연결됨' : '연결 안 됨'}`}
           </p>
-          {c.error && <p style={{ color: '#b00020' }}>{c.error}</p>}
+          {c.error && <p style={{ color: 'var(--danger)' }}>{c.error}</p>}
           {c.lines.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, tableLayout: 'fixed', color: 'var(--text-h)' }}>
               <colgroup><col style={{ width: 50 }} /><col style={{ width: 50 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 110 }} /><col style={{ width: '28%' }} /></colgroup>
@@ -475,7 +475,7 @@ function App() {
               </thead>
               <tbody>
                 {c.lines.map((l, k) => (
-                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top', background: l.ok ? 'rgba(46, 160, 67, 0.15)' : undefined }}>
+                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top', background: l.ok ? 'var(--card)' : undefined }}>
                     <td style={{ padding: '8px 0' }}>
                       <input type="checkbox" aria-label="OK" checked={!!l.ok} onChange={(e) => updateLine(i, k, { ok: e.target.checked })} />
                     </td>
@@ -485,7 +485,7 @@ function App() {
                         aria-label="중요 장면 ★"
                         aria-pressed={!!l.star}
                         onClick={() => updateLine(i, k, { star: !l.star })}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, padding: 0, color: l.star ? '#f5a623' : '#999' }}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, padding: 0, color: l.star ? 'var(--star)' : 'var(--muted)' }}
                       >
                         {l.star ? '★' : '☆'}
                       </button>
