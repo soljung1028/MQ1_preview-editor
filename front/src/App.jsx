@@ -383,7 +383,13 @@ function App() {
 
       <p>
         <input type="file" accept="video/*" multiple onChange={pick} disabled={running} />
-        <button onClick={start} disabled={running || !files.length || !token} title={token ? '' : '먼저 잠금을 풀어줘'} style={{ marginLeft: 8 }}>
+        <button onClick={start} disabled={running || !files.length || !token} title={token ? '' : '먼저 잠금을 풀어줘'}
+          style={{
+            marginLeft: 8, fontWeight: 600, border: '1px solid var(--text)', borderRadius: 6, padding: '4px 12px',
+            color: 'var(--text)', background: running || !files.length || !token ? 'transparent' : 'var(--point)',
+            opacity: running || !files.length || !token ? 0.5 : 1,
+          }}
+        >
           프리뷰 만들기 ({files.length}개)
         </button>
         {running && (
