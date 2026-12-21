@@ -45,14 +45,14 @@ textarea { resize: vertical; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* ---------- 화면 구조 ---------- */
-.topbar { background: var(--text); color: var(--bg); }
+.topbar { background: var(--bg); color: var(--text); border-bottom: 1px solid var(--border); }
 .topbar-in { max-width: 960px; margin: 0 auto; padding: 18px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.topbar h1 { color: var(--bg); font-size: 22px; font-weight: 700; letter-spacing: -0.3px; margin-right: auto; }
-.topbar h1 small { display: block; font-size: 12px; font-weight: 400; opacity: 0.7; letter-spacing: 0; }
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(247, 244, 241, 0.35); color: var(--bg); background: transparent; }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--point); }
-.chip.bad .dot { background: #ff8a80; }
-button.chip:hover { background: rgba(247, 244, 241, 0.12); }
+.topbar h1 { color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -0.3px; margin-right: auto; }
+.topbar h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); background: #fff; }
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #2ea043; }
+.chip.bad .dot { background: var(--danger); }
+button.chip:hover { background: var(--card); }
 
 .page { max-width: 960px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
 .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
@@ -76,24 +76,24 @@ button.chip:hover { background: rgba(247, 244, 241, 0.12); }
 .pick-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .progress { font-weight: 600; }
 
-/* ---------- 타임라인(필름 띠) ---------- */
-.strip { background: var(--text); color: var(--bg); border-radius: 14px; padding: 16px 18px; }
+/* ---------- 타임라인 ---------- */
+.strip { background: var(--card); color: var(--text); border-radius: 14px; padding: 16px 18px; }
 .strip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.strip h2 { color: var(--bg); font-size: 18px; font-weight: 600; }
-.strip .hint { color: rgba(247, 244, 241, 0.7); margin-top: 8px; }
-.strip .btn { color: var(--bg); border-color: rgba(247, 244, 241, 0.5); font-size: 13px; padding: 6px 12px; }
-.strip .btn:hover:not(:disabled) { background: rgba(247, 244, 241, 0.12); }
+.strip h2 { font-size: 18px; font-weight: 600; }
+.strip .hint { color: var(--text); opacity: 0.75; margin-top: 8px; }
+.strip .btn { font-size: 13px; padding: 6px 12px; background: #fff; }
+.strip .btn:hover:not(:disabled) { background: var(--bg); }
 .strip ol { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
-.cell { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(247, 244, 241, 0.08); border: 1px solid rgba(247, 244, 241, 0.18); cursor: grab; }
-.cell:hover { background: rgba(247, 244, 241, 0.14); }
-.cell .no { width: 26px; text-align: center; font-weight: 700; color: var(--point); }
+.cell { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--border); cursor: grab; }
+.cell:hover { border-color: var(--text); }
+.cell .no { width: 26px; text-align: center; font-weight: 700; }
 .cell img { width: 72px; border-radius: 4px; display: block; }
 .cell .tcode { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; opacity: 0.85; }
 .cell .what { flex: 1; min-width: 0; }
-.cell .src { font-size: 12px; opacity: 0.65; }
+.cell .src { font-size: 12px; color: var(--muted); }
 .cell .star { color: var(--star); }
-.mv { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(247, 244, 241, 0.35); background: transparent; color: var(--bg); }
-.mv:hover:not(:disabled) { background: rgba(247, 244, 241, 0.15); }
+.mv { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); }
+.mv:hover:not(:disabled) { background: var(--card); border-color: var(--text); }
 .mv:disabled { opacity: 0.3; }
 
 /* ---------- 클립 카드 ---------- */
