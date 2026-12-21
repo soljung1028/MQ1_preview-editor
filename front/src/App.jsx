@@ -448,7 +448,7 @@ function App() {
                     <span className="what">
                       {x.line.star && <span className="star">★ </span>}
                       {x.line.scene}
-                      <span className="src"> · {x.i + 1}번 {x.clipName}</span>
+                      <span className="src">{x.i + 1}번 {x.clipName}</span>
                     </span>
                     <button type="button" className="mv" aria-label={`${n + 1}번 칸 위로`} disabled={n === 0} onClick={() => moveItem(n, n - 1)}>↑</button>
                     <button type="button" className="mv" aria-label={`${n + 1}번 칸 아래로`} disabled={n === timeline.length - 1} onClick={() => moveItem(n, n + 1)}>↓</button>

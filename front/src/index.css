@@ -90,7 +90,7 @@ button.chip:hover { background: var(--card); }
 .cell img { width: 72px; border-radius: 4px; display: block; }
 .cell .tcode { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; opacity: 0.85; }
 .cell .what { flex: 1; min-width: 0; }
-.cell .src { font-size: 12px; color: var(--muted); }
+.cell .src { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .cell .star { color: var(--star); }
 .mv { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); }
 .mv:hover:not(:disabled) { background: var(--card); border-color: var(--text); }
