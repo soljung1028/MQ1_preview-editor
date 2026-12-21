@@ -335,179 +335,178 @@ function App() {
     loadUsage()
   }
 
+  const canStart = !(running || !files.length || !token)
+  const backendOk = status === '백엔드 연결 OK'
+
   return (
-    <main style={{ maxWidth: 860, margin: '24px auto', padding: '0 16px', textAlign: 'left' }}>
-      <h1>프리뷰 에디터</h1>
-      <p>
-        {status}
-        {usage && ` · 오늘 AI 호출 ${usage.used}/${usage.limit}회 (남은 ${usage.remaining}회, ${usage.model})`}
-      </p>
-
-      {!token && (
-        <form
-          onSubmit={unlock}
-          data-testid="lock"
-          style={{ border: '2px solid var(--danger)', borderRadius: 8, padding: 12, margin: '12px 0' }}
-        >
-          <b>🔒 잠겨 있어</b> — 비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업도 잠금을 풀어야 보여)
-          <div style={{ marginTop: 8 }}>
-            <input
-              type="password"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              placeholder="비밀번호"
-              autoComplete="current-password"
-              aria-label="비밀번호"
-            />
-            <button type="submit" disabled={!pw} style={{ marginLeft: 8 }}>잠금 풀기</button>
-          </div>
-          {lockMsg && <p data-testid="lock-msg" style={{ color: 'var(--danger)', margin: '8px 0 0' }}>{lockMsg}</p>}
-        </form>
-      )}
-      {token && (
-        <p style={{ fontSize: 13 }}>
-          🔓 잠금 풀림 <button type="button" onClick={() => relock()} style={{ marginLeft: 6 }}>다시 잠그기</button>
-        </p>
-      )}
-
-      <label>
-        묶음 맥락 메모 (선택: 장소·상황·등장인물·이번 영상 목표)
-        <textarea
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
-          rows={3}
-          style={{ width: '100%', boxSizing: 'border-box', display: 'block', marginTop: 4 }}
-          disabled={running}
-        />
-      </label>
-
-      <p>
-        <input type="file" accept="video/*" multiple onChange={pick} disabled={running} />
-        <button onClick={start} disabled={running || !files.length || !token} title={token ? '' : '먼저 잠금을 풀어줘'}
-          style={{
-            marginLeft: 8, fontWeight: 600, border: '1px solid var(--text)', borderRadius: 6, padding: '4px 12px',
-            color: 'var(--text)', background: running || !files.length || !token ? 'transparent' : 'var(--point)',
-            opacity: running || !files.length || !token ? 0.5 : 1,
-          }}
-        >
-          프리뷰 만들기 ({files.length}개)
-        </button>
-        {running && (
-          <button onClick={() => cancelRef.current?.abort()} style={{ marginLeft: 8 }}>
-            취소
-          </button>
-        )}
-      </p>
-      <p style={{ fontSize: 14 }}>
-        영상 원본은 서버에 안 올라가. 브라우저가 작게 줄인 복사본만 AI에 보내. (최대 {MAX_CLIPS}개, 클립당 {MAX_CLIP_SEC / 60}분, 전체 {MAX_TOTAL_SEC / 60}분)
-        처리 중에는 이 탭을 닫지 마.
-      </p>
-      {notice && <p style={{ color: 'var(--danger)' }}>{notice}</p>}
-      {saveMsg && <p style={{ fontSize: 13, opacity: 0.7 }}>{saveMsg}</p>}
-      {restored && (
-        <p data-testid="relink" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 10 }}>
-          저장된 작업을 불러왔어. 영상을 다시 연결하려면 영상이 든 폴더를 골라줘.{' '}
-          <button type="button" onClick={() => folderRef.current?.click()}>폴더 선택</button>
-          <input ref={folderRef} type="file" webkitdirectory="" multiple onChange={relink} data-testid="relink-folder" style={{ display: 'none' }} />
-        </p>
-      )}
-      {progress && <p><b>{progress}</b></p>}
-
-      {clips.length > 0 && (
-        <section style={{ border: '2px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>
-            타임라인 ({timeline.length}칸){' '}
-            <button type="button" data-testid="export-memo" disabled={timeline.length === 0} onClick={() => downloadMemo(timeline)} style={{ fontSize: 14, marginLeft: 8 }}>
-              가편 메모.txt 내려받기
+    <>
+      <header className="topbar">
+        <div className="topbar-in">
+          <h1>
+            프리뷰 에디터
+            <small>촬영한 영상에서 쓸 장면(OK 컷)을 골라 가편 순서를 만들어요</small>
+          </h1>
+          <span className={`chip ${backendOk ? '' : 'bad'}`} title={usage ? `AI 모델: ${usage.model}` : ''}>
+            <span className="dot" />
+            {backendOk ? '서버 연결됨' : status}
+            {usage && ` · 오늘 AI ${usage.used}/${usage.limit}회`}
+          </span>
+          {token && (
+            <button type="button" className="chip" onClick={() => relock()}>
+              🔓 잠금 풀림 · 다시 잠그기
             </button>
-          </h2>
-          {timeline.length === 0 ? (
-            <p style={{ fontSize: 14 }}>아래 프리뷰에서 OK를 체크하면 여기에 순서대로 붙어. 칸을 끌어서 순서를 바꿀 수 있어.</p>
-          ) : (
-            <ol data-testid="timeline" style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
-              {timeline.map((x, n) => (
-                <li
-                  key={x.key}
-                  draggable
-                  onDragStart={() => setDragKey(x.key)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    const from = timeline.findIndex((t) => t.key === dragKey)
-                    if (from >= 0) moveItem(from, n)
-                    setDragKey(null)
-                  }}
-                  onDragEnd={() => setDragKey(null)}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', margin: '4px 0',
-                    border: '1px solid var(--border)', borderRadius: 6, cursor: 'grab', color: 'var(--text-h)',
-                    opacity: dragKey === x.key ? 0.4 : 1,
-                  }}
-                >
-                  <b style={{ width: 28 }}>{n + 1}</b>
-                  {thumbs[x.key] && <img src={thumbs[x.key]} alt="" style={{ width: 64, borderRadius: 4 }} />}
-                  <span style={{ whiteSpace: 'nowrap' }}>{x.line.start}~{x.line.end}</span>
-                  <span style={{ flex: 1 }}>
-                    {x.line.star && <span style={{ color: 'var(--star)' }}>★ </span>}
-                    {x.line.scene}
-                    <span style={{ fontSize: 12, opacity: 0.7 }}> · {x.i + 1}번 {x.clipName}</span>
-                  </span>
-                  <button type="button" aria-label={`${n + 1}번 칸 위로`} disabled={n === 0} onClick={() => moveItem(n, n - 1)}>↑</button>
-                  <button type="button" aria-label={`${n + 1}번 칸 아래로`} disabled={n === timeline.length - 1} onClick={() => moveItem(n, n + 1)}>↓</button>
-                </li>
-              ))}
-            </ol>
           )}
-        </section>
-      )}
+        </div>
+      </header>
 
-      {clips.map((c, i) => (
-        <section key={i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '12px 0' }}>
-          <h3 style={{ margin: 0 }}>
-            {i + 1}. {c.name}
-          </h3>
-          <p style={{ margin: '4px 0', fontSize: 14 }}>
-            촬영일 {c.shotDate}
-            {c.durationSec != null && ` · 분량 ${tc(c.durationSec)}`} · {c.state}
-            {restored && ` · 영상 ${linked[c.name] ? '연결됨' : '연결 안 됨'}`}
-          </p>
-          {c.error && <p style={{ color: 'var(--danger)' }}>{c.error}</p>}
-          {c.lines.length > 0 && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, tableLayout: 'fixed', color: 'var(--text-h)' }}>
-              <colgroup><col style={{ width: 50 }} /><col style={{ width: 50 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 110 }} /><col style={{ width: '28%' }} /></colgroup>
-              <thead>
-                <tr style={{ textAlign: 'left' }}>
-                  <th>OK</th><th>★</th><th>타임코드</th><th>장면 내용</th><th>등장인물</th><th>대사</th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.lines.map((l, k) => (
-                  <tr key={k} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top', background: l.ok ? 'var(--card)' : undefined }}>
-                    <td style={{ padding: '8px 0' }}>
-                      <input type="checkbox" aria-label="OK" checked={!!l.ok} onChange={(e) => updateLine(i, k, { ok: e.target.checked })} />
-                    </td>
-                    <td style={{ padding: '4px 0' }}>
-                      <button
-                        type="button"
-                        aria-label="중요 장면 ★"
-                        aria-pressed={!!l.star}
-                        onClick={() => updateLine(i, k, { star: !l.star })}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, padding: 0, color: l.star ? 'var(--star)' : 'var(--muted)' }}
-                      >
-                        {l.star ? '★' : '☆'}
-                      </button>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', padding: '8px 8px 8px 0' }}>{l.start}~{l.end}</td>
-                    <td style={{ padding: 8 }}>{l.scene}</td>
-                    <td style={{ padding: 8 }}>{l.people}</td>
-                    <td style={{ padding: 8 }}>{l.dialogue}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <main className="page">
+        {!token && (
+          <form onSubmit={unlock} data-testid="lock" className="card lock">
+            <h2>🔒 잠겨 있어</h2>
+            <p className="hint" style={{ color: 'var(--text)' }}>
+              비밀번호를 넣어야 AI 프리뷰를 만들 수 있어. (저장된 작업도 잠금을 풀어야 보여)
+            </p>
+            <div className="lock-row">
+              <input
+                type="password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                placeholder="비밀번호"
+                autoComplete="current-password"
+                aria-label="비밀번호"
+              />
+              <button type="submit" className="btn" disabled={!pw}>잠금 풀기</button>
+            </div>
+            {lockMsg && <p data-testid="lock-msg" className="err">{lockMsg}</p>}
+          </form>
+        )}
+
+        <section className="card steps">
+          <label className="step">
+            <span className="step-label">① 맥락 메모 (선택: 장소·상황·등장인물·이번 영상 목표)</span>
+            <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} disabled={running} />
+          </label>
+
+          <div className="step">
+            <span className="step-label">② 영상 고르기 → 프리뷰 만들기</span>
+            <div className="pick-row">
+              <input type="file" accept="video/*" multiple onChange={pick} disabled={running} />
+              <button className="btn btn-main" onClick={start} disabled={!canStart} title={token ? '' : '먼저 잠금을 풀어줘'}>
+                프리뷰 만들기 ({files.length}개)
+              </button>
+              {running && (
+                <button className="btn" onClick={() => cancelRef.current?.abort()}>취소</button>
+              )}
+            </div>
+            <p className="hint" style={{ marginTop: 8 }}>
+              영상 원본은 서버에 안 올라가. 브라우저가 작게 줄인 복사본만 AI에 보내. (최대 {MAX_CLIPS}개, 클립당 {MAX_CLIP_SEC / 60}분, 전체 {MAX_TOTAL_SEC / 60}분) 처리 중에는 이 탭을 닫지 마.
+            </p>
+          </div>
+
+          {notice && <p className="err" style={{ margin: 0 }}>{notice}</p>}
+          {progress && <p className="progress">{progress}</p>}
+          {saveMsg && <p className="hint">{saveMsg}</p>}
+          {restored && (
+            <p data-testid="relink" className="hint" style={{ color: 'var(--text)', border: '1px dashed var(--border)', borderRadius: 10, padding: 10 }}>
+              저장된 작업을 불러왔어. 영상을 다시 연결하려면 영상이 든 폴더를 골라줘.{' '}
+              <button type="button" className="btn" style={{ padding: '4px 12px' }} onClick={() => folderRef.current?.click()}>폴더 선택</button>
+              <input ref={folderRef} type="file" webkitdirectory="" multiple onChange={relink} data-testid="relink-folder" style={{ display: 'none' }} />
+            </p>
           )}
         </section>
-      ))}
-    </main>
+
+        {clips.length > 0 && (
+          <section className="strip">
+            <div className="strip-head">
+              <h2>타임라인 ({timeline.length}칸)</h2>
+              <button type="button" className="btn" data-testid="export-memo" disabled={timeline.length === 0} onClick={() => downloadMemo(timeline)}>
+                가편 메모.txt 내려받기
+              </button>
+            </div>
+            {timeline.length === 0 ? (
+              <p className="hint">아래 프리뷰에서 OK를 체크하면 여기에 순서대로 붙어. 칸을 끌어서 순서를 바꿀 수 있어.</p>
+            ) : (
+              <ol data-testid="timeline">
+                {timeline.map((x, n) => (
+                  <li
+                    key={x.key}
+                    className="cell"
+                    draggable
+                    onDragStart={() => setDragKey(x.key)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      const from = timeline.findIndex((t) => t.key === dragKey)
+                      if (from >= 0) moveItem(from, n)
+                      setDragKey(null)
+                    }}
+                    onDragEnd={() => setDragKey(null)}
+                    style={{ opacity: dragKey === x.key ? 0.4 : 1 }}
+                  >
+                    <b className="no">{n + 1}</b>
+                    {thumbs[x.key] && <img src={thumbs[x.key]} alt="" />}
+                    <span className="tcode">{x.line.start}~{x.line.end}</span>
+                    <span className="what">
+                      {x.line.star && <span className="star">★ </span>}
+                      {x.line.scene}
+                      <span className="src"> · {x.i + 1}번 {x.clipName}</span>
+                    </span>
+                    <button type="button" className="mv" aria-label={`${n + 1}번 칸 위로`} disabled={n === 0} onClick={() => moveItem(n, n - 1)}>↑</button>
+                    <button type="button" className="mv" aria-label={`${n + 1}번 칸 아래로`} disabled={n === timeline.length - 1} onClick={() => moveItem(n, n + 1)}>↓</button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
+        {clips.map((c, i) => (
+          <section key={i} className="card">
+            <h3 className="clip-title">{i + 1}. {c.name}</h3>
+            <p className="meta">
+              촬영일 {c.shotDate}
+              {c.durationSec != null && ` · 분량 ${tc(c.durationSec)}`} · {c.state}
+              {restored && ` · 영상 ${linked[c.name] ? '연결됨' : '연결 안 됨'}`}
+            </p>
+            {c.error && <p className="err">{c.error}</p>}
+            {c.lines.length > 0 && (
+              <div className="lines-wrap"><table className="lines">
+                <colgroup><col style={{ width: 46 }} /><col style={{ width: 46 }} /><col style={{ width: 110 }} /><col style={{ width: 240 }} /><col style={{ width: 110 }} /><col style={{ width: 200 }} /></colgroup>
+                <thead>
+                  <tr>
+                    <th>OK</th><th>★</th><th>타임코드</th><th>장면 내용</th><th>등장인물</th><th>대사</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.lines.map((l, k) => (
+                    <tr key={k} className={l.ok ? 'ok' : undefined}>
+                      <td>
+                        <input type="checkbox" aria-label="OK" checked={!!l.ok} onChange={(e) => updateLine(i, k, { ok: e.target.checked })} />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="starbtn"
+                          aria-label="중요 장면 ★"
+                          aria-pressed={!!l.star}
+                          onClick={() => updateLine(i, k, { star: !l.star })}
+                          style={{ color: l.star ? 'var(--star)' : 'var(--muted)' }}
+                        >
+                          {l.star ? '★' : '☆'}
+                        </button>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{l.start}~{l.end}</td>
+                      <td>{l.scene}</td>
+                      <td>{l.people}</td>
+                      <td>{l.dialogue}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
+          </section>
+        ))}
+      </main>
+    </>
   )
 }
 
